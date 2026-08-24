@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Генератор Внеска (Auto-Load)</title>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://unpkg.com/@pdf-lib/fontkit/dist/fontkit.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px; margin: 0; background-color: #f4f4f9;}
+        .main-container { display: flex; gap: 20px; max-width: 1400px; margin: auto; align-items: flex-start; }
+        .form-panel { flex: 1; background: white; padding: 25px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-height: 90vh; overflow-y: auto; }
+        .preview-panel { flex: 1.2; background: #e9ecef; padding: 15px; border-radius: 10px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.05); display: flex; flex-direction: column; align-items: center; position: sticky; top: 20px; }
+        .preview-controls { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 10px; }
+        .preview-controls button { padding: 8px 15px; background: #6c757d; font-size: 14px; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        .preview-controls button:hover { background: #5a6268; }
+        canvas { max-width: 100%; border: 1px solid #ccc; background: white; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        h2 { margin-top: 0; margin-bottom: 5px; }
+        .subtitle { font-size: 13px; color: #666; margin-bottom: 20px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .form-group { margin-bottom: 10px; }
+        .full-width { grid-column: span 2; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #333; font-size: 13px;}
+        input[type="text"], input[type="date"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; text-transform: uppercase; font-size: 14px;}
+        input[type="file"] { margin-bottom: 15px; width: 100%; font-size: 12px; }
+        .file-label { font-size: 12px; color: #777; margin-bottom: 5px; display: block; }
+        button.generate-btn { width: 100%; padding: 15px; background: #28a745; color: white; border: none; border-radius: 5px; font-size: 16px; font-weight: bold; cursor: pointer; transition: background 0.3s;}
+        button.generate-btn:hover { background: #218838; }
+        .section-title { grid-column: span 2; border-bottom: 2px solid #eee; padding-bottom: 5px; margin-top: 25px; color: #333; font-size: 18px;}
+        .checkbox-group { display: flex; align-items: center; margin-bottom: 10px; }
+        .checkbox-group input { margin-right: 10px; width: 20px; height: 20px; cursor: pointer;}
+        @media (max-width: 900px) { .main-container { flex-direction: column; } .preview-panel { position: static; max-height: none; } }
+    </style>
+</head>
+<body>
+
+<div class="main-container">
+    <div class="form-panel">
+        <h2>Заполнение Wniosku</h2>
+        <div class="subtitle">Бланк загружен автоматически. Можете приступать к заполнению.</div>
+        
+        <!-- Оставили загрузку на всякий случай -->
+        <span class="file-label">Или загрузите другой бланк вручную (опционально):</span>
+        <input type="file" id="pdfTemplate" accept="application/pdf">
+        
+        <div class="grid" id="formGrid">
+            <h3 class="section-title">Шапка документа</h3>
+            <div class="form-group">
+                <label>Город заполнения:</label>
+                <input type="text" id="city" placeholder="KRAKÓW">
+            </div>
+            <div class="form-group">
+                <label>Дата подачи (копируется на все подписи):</label>
+                <input type="date" id="submitDate">
+            </div>
+            <div class="form-group full-width">
+                <label>Название органа (do / to):</label>
+                <input type="text" id="organ" placeholder="SZEFA URZĘDU DS CUDZOZIEMCÓW">
+            </div>
+
+            <h3 class="section-title">A. Личные данные (Секция 1-7)</h3>
+            <div class="form-group">
+                <label>1. Фамилия (Nazwisko):</label>
+                <input type="text" id="surname" placeholder="HRYDZIN">
+            </div>
+            <div class="form-group">
+                <label>4. Имя (Imię):</label>
+                <input type="text" id="name" placeholder="MAKSIM">
+            </div>
+            <div class="form-group">
+                <label>6. Имя отца (Imię ojca):</label>
+                <input type="text" id="father" placeholder="JURYJ">
+            </div>
+            <div class="form-group">
+                <label>7. Имя матери (Imię matki):</label>
+                <input type="text" id="mother" placeholder="MARYNA">
+            </div>
+
+            <h3 class="section-title">Страница 2 (Секция 8-15)</h3>
+            <div class="form-group">
+                <label>8. Дата рождения:</label>
+                <input type="date" id="birthDate">
+            </div>
+            <div class="form-group">
+                <label>9. Пол (M / K):</label>
+                <input type="text" id="sex" placeholder="M" maxlength="1">
+            </div>
+            <div class="form-group">
+                <label>10. Место рождения:</label>
+                <input type="text" id="birthPlace" placeholder="MIŃSK">
+            </div>
+            <div class="form-group">
+                <label>11. Страна рождения:</label>
+                <input type="text" id="birthCountry" placeholder="BIAŁORUŚ">
+            </div>
+            <div class="form-group">
+                <label>12. Гражданство:</label>
+                <input type="text" id="citizenship" placeholder="BIAŁORUŚ">
+            </div>
+            <div class="form-group">
+                <label>13. Семейное положение:</label>
+                <input type="text" id="marital" placeholder="KAWALER">
+            </div>
+            <div class="form-group">
+                <label>14. Рост (Wzrost) см:</label>
+                <input type="text" id="height" placeholder="187">
+            </div>
+            <div class="form-group">
+                <label>14. Цвет глаз (Kolor oczu):</label>
+                <input type="text" id="eyes" placeholder="SZARO-NIEBIESKI">
+            </div>
+            <div class="form-group full-width">
+                <label>15. Номер телефона:</label>
+                <input type="text" id="phone" placeholder="+48571028808">
+            </div>
+
+            <h3 class="section-title">B. Документ путешествия</h3>
+            <div class="form-group">
+                <label>Тип документа:</label>
+                <input type="text" id="docType" placeholder="PASZPORT">
+            </div>
+            <div class="form-group">
+                <label>Серия документа:</label>
+                <input type="text" id="docSeries" placeholder="XX">
+            </div>
+            <div class="form-group">
+                <label>Номер документа:</label>
+                <input type="text" id="docNumber" placeholder="1234567">
+            </div>
+            <div class="form-group">
+                <label>Дата выдачи:</label>
+                <input type="date" id="docIssueDate">
+            </div>
+            <div class="form-group">
+                <label>Действителен до:</label>
+                <input type="date" id="docExpiryDate">
+            </div>
+            <div class="form-group full-width">
+                <label>Орган выдачи документа:</label>
+                <input type="text" id="docIssuer" placeholder="MINISTERSTWO...">
+            </div>
+
+            <h3 class="section-title">C. Адрес</h3>
+            <div class="form-group">
+                <label>Воеводство:</label>
+                <input type="text" id="voivodeship" placeholder="MAŁOPOLSKIE">
+            </div>
+            <div class="form-group">
+                <label>Повят:</label>
+                <input type="text" id="district" placeholder="M. KRAKÓW">
+            </div>
+            <div class="form-group">
+                <label>Гмина:</label>
+                <input type="text" id="commune" placeholder="KRAKÓW">
+            </div>
+            <div class="form-group">
+                <label>Населенный пункт (Город):</label>
+                <input type="text" id="addressCity" placeholder="KRAKÓW">
+            </div>
+            <div class="form-group full-width">
+                <label>Улица:</label>
+                <input type="text" id="street" placeholder="LWOWSKA">
+            </div>
+            <div class="form-group">
+                <label>Номер дома:</label>
+                <input type="text" id="houseNum" placeholder="1">
+            </div>
+            <div class="form-group">
+                <label>Номер квартиры:</label>
+                <input type="text" id="flatNum" placeholder="2">
+            </div>
+            <div class="form-group">
+                <label>Почтовый индекс:</label>
+                <input type="text" id="zipCode" placeholder="33-300">
+            </div>
+
+            <h3 class="section-title">D. Информация о пребывании</h3>
+            <div class="form-group full-width">
+                <div class="checkbox-group">
+                    <input type="checkbox" id="hasTempResidence">
+                    <label for="hasTempResidence">Разрешение на временное пребывание</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="hasPermanentResidence">
+                    <label for="hasPermanentResidence">Разрешение на постоянное пребывание</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="hasLongTermEU">
+                    <label for="hasLongTermEU">Разрешение резидента ЕС</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="hasHumanitarian">
+                    <label for="hasHumanitarian">Пребывание по гуманитарным причинам</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="hasRefugee">
+                    <label for="hasRefugee">Статус беженца</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="hasSubsidiary">
+                    <label for="hasSubsidiary">Дополнительная защита (ochrona uzupełniająca)</label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Кем выдан (wydane przez):</label>
+                <input type="text" id="dIssuer" placeholder="SZEFA URZĘDU...">
+            </div>
+            <div class="form-group">
+                <label>Дата выдачи:</label>
+                <input type="date" id="dIssueDate">
+            </div>
+
+            <h3 class="section-title">F. Предыдущая карта (Стр. 4)</h3>
+            <div class="form-group">
+                <label>Серия:</label>
+                <input type="text" id="prevCardSeries" placeholder="XX" maxlength="2">
+            </div>
+            <div class="form-group">
+                <label>Номер:</label>
+                <input type="text" id="prevCardNumber" placeholder="1234567" maxlength="7">
+            </div>
+            <div class="form-group">
+                <label>Дата выдачи:</label>
+                <input type="date" id="prevCardIssueDate">
+            </div>
+            <div class="form-group">
+                <label>Действительна до:</label>
+                <input type="date" id="prevCardExpiryDate">
+            </div>
+            <div class="form-group full-width">
+                <label>Орган выдачи:</label>
+                <input type="text" id="prevCardIssuer" placeholder="WOJEWODA MAŁOPOLSKI">
+            </div>
+            
+            <h3 class="section-title">F. Причина заявки (Стр. 4)</h3>
+            <div class="form-group full-width">
+                <div class="checkbox-group">
+                    <input type="checkbox" id="reasonFamily">
+                    <label for="reasonFamily">В целях воссоединения с семьей</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="reasonRepatriate">
+                    <label for="reasonRepatriate">Для члена семьи репатрианта</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="reasonHumanitarian">
+                    <label for="reasonHumanitarian">Гуманитарные причины</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="reasonExpiry">
+                    <label for="reasonExpiry">Истечение срока действия карты</label>
+                </div>
+            </div>
+
+            <h3 class="section-title">Приложения (Załączniki - Стр. 5)</h3>
+            <div class="form-group full-width">
+                <label>3. Приложение (вводится мал. буквами):</label>
+                <input type="text" id="attachment3" placeholder="Kopia paszportu..." style="text-transform: none;">
+            </div>
+            <div class="form-group full-width">
+                <label>4. Приложение:</label>
+                <input type="text" id="attachment4" placeholder="Ubezpieczenie..." style="text-transform: none;">
+            </div>
+            <div class="form-group full-width">
+                <label>5. Приложение:</label>
+                <input type="text" id="attachment5" placeholder="Kopia karty pobytu..." style="text-transform: none;">
+            </div>
+            <div class="form-group full-width">
+                <label>6. Приложение:</label>
+                <input type="text" id="attachment6" placeholder="..." style="text-transform: none;">
+            </div>
+        </div>
+        
+        <button class="generate-btn" onclick="downloadPDF()">Скачать готовый PDF</button>
+    </div>
+
+    <div class="preview-panel">
+        <div class="preview-controls">
+            <button onclick="changePage(-1)">◀ Пред.</button>
+            <strong id="page-info">Страница 1 из 1</strong>
+            <button onclick="changePage(1)">След. ▶</button>
+        </div>
+        <canvas id="preview-canvas"></canvas>
+    </div>
+</div>
+
+<script>
+    let originalPdfBytes = null; 
+    let currentPdfBytes = null;  
+    let cachedFontBytes = null;       
+    
+    let pdfDocument = null;
+    let currentPageNum = 1;
+    let isRendering = false;
+    let pageNumPending = null;
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+    const getVal = (id) => document.getElementById(id).value.toUpperCase();
+    const getValNormal = (id) => document.getElementById(id).value; 
+    const getChecked = (id) => document.getElementById(id).checked;
+
+    // --- АВТОМАТИЧЕСКАЯ ЗАГРУЗКА БЛАНКА ПРИ СТАРТЕ ---
+    window.addEventListener('DOMContentLoaded', async () => {
+        try {
+            // Ищем файл blank.pdf в той же папке, где находится index.html
+            const response = await fetch('blank.pdf');
+            if (!response.ok) throw new Error("Файл blank.pdf не найден на сервере");
+            
+            const arrayBuffer = await response.arrayBuffer();
+            originalPdfBytes = new Uint8Array(arrayBuffer);
+            await triggerPdfUpdate(); 
+            console.log("Базовый бланк успешно загружен автоматически!");
+        } catch (error) {
+            console.warn("Автозагрузка не удалась. Загрузите бланк вручную.", error);
+        }
+    });
+
+    // Ручная загрузка (если понадобится)
+    document.getElementById('pdfTemplate').addEventListener('change', async function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = async function(evt) {
+            originalPdfBytes = new Uint8Array(evt.target.result);
+            await triggerPdfUpdate(); 
+        };
+        reader.readAsArrayBuffer(file);
+    });
+
+    let timeoutId;
+    const formGrid = document.getElementById('formGrid');
+    formGrid.addEventListener('input', () => {
+        clearTimeout(timeoutId);
+        timeoutId = setTimeout(triggerPdfUpdate, 300);
+    });
+
+    async function triggerPdfUpdate() {
+        if (!originalPdfBytes) return;
+
+        const { PDFDocument, rgb } = PDFLib;
+        const pdfDoc = await PDFDocument.load(originalPdfBytes);
+        pdfDoc.registerFontkit(fontkit);
+        
+        if (!cachedFontBytes) {
+            try {
+                const fontRes = await fetch('https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/tinos/Tinos-Regular.ttf');
+                if (!fontRes.ok) throw new Error("Network error");
+                cachedFontBytes = await fontRes.arrayBuffer();
+                const view = new Uint8Array(cachedFontBytes);
+                if (view[0] === 60) throw new Error("Received HTML"); 
+            } catch (e) {
+                const fallbackRes = await fetch('https://pdf-lib.js.org/assets/ubuntu/Ubuntu-R.ttf');
+                cachedFontBytes = await fallbackRes.arrayBuffer();
+            }
+        }
+        
+        const customFont = await pdfDoc.embedFont(cachedFontBytes);
+        const fontSize = 11;
+
+        const firstPage = pdfDoc.getPages()[0]; 
+        const secondPage = pdfDoc.getPages()[1];
+        const thirdPage = pdfDoc.getPages()[2];
+        const fourthPage = pdfDoc.getPages()[3]; 
+        const fifthPage = pdfDoc.getPages()[4];  
+
+        const cellWidth = 17.8; 
+
+        function drawCombText(page, text, startX, startH, customWidth = cellWidth) {
+            if (!text) return;
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                const charWidth = customFont.widthOfTextAtSize(char, fontSize);
+                const centerOffset = (customWidth - charWidth) / 2;
+                const finalX = startX + (i * customWidth) + centerOffset;
+
+                page.drawText(char, {
+                    x: finalX,
+                    y: startH + 2,
+                    size: fontSize,
+                    font: customFont,
+                    color: rgb(0, 0, 0),
+                });
+            }
+        }
+
+        function drawExactDate(page, dateStr, yearX, monthX, dayX, y, customWidth = 17.8) {
+            if (!dateStr) return;
+            const [year, month, day] = dateStr.split('-');
+            drawCombText(page, year, yearX, y, customWidth);
+            drawCombText(page, month, monthX, y, customWidth);
+            drawCombText(page, day, dayX, y, customWidth);
+        }
+
+        function drawRegularText(page, text, x, y, size = 11) {
+            if (!text) return;
+            page.drawText(text, { x: x, y: y, size: size, font: customFont, color: rgb(0, 0, 0) });
+        }
+
+        const globalDate = getVal('submitDate');
+
+        // ==================== СТРАНИЦА 1 ====================
+        drawRegularText(firstPage, getVal('city'), 415, 768, 11); 
+        drawExactDate(firstPage, globalDate, 346, 445, 505, 743.98, 18); 
+        drawRegularText(firstPage, getVal('organ'), 135, 450, 11); 
+        
+        drawCombText(firstPage, getVal('surname'), 207.94, 356.02);
+        drawCombText(firstPage, getVal('name'), 207.94, 211.49);
+        drawCombText(firstPage, getVal('father'), 207.94, 95.78);
+        drawCombText(firstPage, getVal('mother'), 207.94, 66.98);
+
+        // ==================== СТРАНИЦА 2 ====================
+        drawExactDate(secondPage, getVal('birthDate'), 202.15, 290.52, 343.82, 791.74); 
+        drawCombText(secondPage, getVal('sex'), 450.19, 791.74); 
+        
+        drawCombText(secondPage, getVal('birthPlace'), 202.15, 756.46);
+        drawCombText(secondPage, getVal('birthCountry'), 202.15, 727.42); 
+        drawCombText(secondPage, getVal('citizenship'), 202.15, 687.31);
+        drawCombText(secondPage, getVal('marital'), 202.15, 658.03);
+        drawCombText(secondPage, getVal('height'), 202.39, 598.97);
+        drawCombText(secondPage, getVal('eyes'), 202.39, 560.09);
+        drawCombText(secondPage, getVal('phone'), 202.63, 500.30);
+
+        // --- B. ДОКУМЕНТ ПУТЕШЕСТВИЯ ---
+        drawCombText(secondPage, getVal('docType'), 200.95, 427.32);
+        drawCombText(secondPage, getVal('docSeries'), 130.85, 396.60);
+        drawCombText(secondPage, getVal('docNumber'), 272.52, 396.60);
+        
+        drawExactDate(secondPage, getVal('docIssueDate'), 130.85, 219.22, 272.52, 367.54); 
+        drawExactDate(secondPage, getVal('docExpiryDate'), 383.18, 452.59, 521.98, 367.54, 17.4);
+
+        drawCombText(secondPage, getVal('docIssuer'), 201.19, 324.58);
+
+        // --- C. АДРЕС (стр. 2) ---
+        drawCombText(secondPage, getVal('voivodeship'), 200.23, 160.85);
+        drawCombText(secondPage, getVal('district'), 200.47, 131.81);
+        drawCombText(secondPage, getVal('commune'), 200.23, 102.98);
+        drawCombText(secondPage, getVal('addressCity'), 200.23, 73.94); 
+
+        // ==================== СТРАНИЦА 3 ====================
+        drawCombText(thirdPage, getVal('street'), 205.99, 793.66); 
+        drawCombText(thirdPage, getVal('houseNum'), 206.23, 764.86); 
+        drawCombText(thirdPage, getVal('flatNum'), 438.41, 764.86); 
+        
+        const zip = getVal('zipCode');
+        if (zip) {
+            if (zip.includes('-')) {
+                const [zip1, zip2] = zip.split('-');
+                drawCombText(thirdPage, zip1, 206.23, 725.74);
+                drawCombText(thirdPage, zip2, 260.02, 725.74);
+            } else {
+                drawCombText(thirdPage, zip, 206.23, 725.74);
+            }
+        }
+
+        // --- D. ИНФОРМАЦИЯ О ПРЕБЫВАНИИ ---
+        const checkX = 'X';
+        const checkSize = 14;
+        if (getChecked('hasTempResidence')) drawRegularText(thirdPage, checkX, 50, 623, checkSize);
+        if (getChecked('hasPermanentResidence')) drawRegularText(thirdPage, checkX, 50, 598, checkSize);
+        if (getChecked('hasLongTermEU')) drawRegularText(thirdPage, checkX, 50, 572, checkSize);
+        if (getChecked('hasHumanitarian')) drawRegularText(thirdPage, checkX, 50, 543, checkSize);
+        if (getChecked('hasRefugee')) drawRegularText(thirdPage, checkX, 50, 515, checkSize);
+        if (getChecked('hasSubsidiary')) drawRegularText(thirdPage, checkX, 50, 487, checkSize);
+
+        drawCombText(thirdPage, getVal('dIssuer'), 47.06, 439.32); 
+        drawExactDate(thirdPage, getVal('dIssueDate'), 159.91, 231.70, 303.24, 406.20); 
+
+        drawExactDate(thirdPage, globalDate, 320, 415, 480, 132, 18);
+
+        // ==================== СТРАНИЦА 4 (F. Обоснование) ====================
+        drawCombText(fourthPage, getVal('prevCardSeries'), 139, 696);
+        drawCombText(fourthPage, getVal('prevCardNumber'), 272, 696);
+        drawExactDate(fourthPage, getVal('prevCardIssueDate'), 139, 238, 300, 647, 18);
+        drawExactDate(fourthPage, getVal('prevCardExpiryDate'), 139, 238, 300, 598, 18);
+        drawCombText(fourthPage, getVal('prevCardIssuer'), 139, 547);
+
+        if (getChecked('reasonFamily')) drawRegularText(fourthPage, checkX, 57, 393, checkSize);
+        if (getChecked('reasonRepatriate')) drawRegularText(fourthPage, checkX, 57, 265, checkSize);
+        if (getChecked('reasonHumanitarian')) drawRegularText(fourthPage, checkX, 57, 210, checkSize);
+        if (getChecked('reasonExpiry')) drawRegularText(fourthPage, checkX, 57, 166, checkSize);
+
+        drawExactDate(fourthPage, globalDate, 320, 415, 480, 115, 18);
+
+        // ==================== СТРАНИЦА 5 ====================
+        const attachFont = 11;
+        drawRegularText(fifthPage, getValNormal('attachment3'), 60, 723, attachFont);
+        drawRegularText(fifthPage, getValNormal('attachment4'), 60, 708, attachFont);
+        drawRegularText(fifthPage, getValNormal('attachment5'), 60, 694, attachFont);
+        drawRegularText(fifthPage, getValNormal('attachment6'), 60, 679, attachFont);
+
+        drawExactDate(fifthPage, globalDate, 320, 415, 480, 489, 18);
+
+        currentPdfBytes = await pdfDoc.save();
+        renderLivePreview();
+    }
+
+    async function renderLivePreview() {
+        if (!currentPdfBytes) return;
+        const loadingTask = pdfjsLib.getDocument({ data: currentPdfBytes });
+        pdfDocument = await loadingTask.promise;
+        queueRenderPage(currentPageNum);
+    }
+
+    function queueRenderPage(num) {
+        if (isRendering) {
+            pageNumPending = num;
+        } else {
+            renderPage(num);
+        }
+    }
+
+    async function renderPage(num) {
+        if (!pdfDocument) return;
+        isRendering = true;
+
+        try {
+            const page = await pdfDocument.getPage(num);
+            const canvas = document.getElementById('preview-canvas');
+            const ctx = canvas.getContext('2d');
+            
+            const viewport = page.getViewport({ scale: 1.5 });
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+
+            const renderContext = {
+                canvasContext: ctx,
+                viewport: viewport
+            };
+            
+            await page.render(renderContext).promise;
+        } catch (err) {
+            console.error("Ошибка рендера:", err);
+        } finally {
+            isRendering = false;
+            if (pageNumPending !== null) {
+                const nextNum = pageNumPending;
+                pageNumPending = null;
+                renderPage(nextNum);
+            }
+        }
+        
+        document.getElementById('page-info').innerText = `Страница ${num} из ${pdfDocument.numPages}`;
+    }
+
+    function changePage(delta) {
+        if (!pdfDocument) return;
+        let newPage = currentPageNum + delta;
+        if (newPage >= 1 && newPage <= pdfDocument.numPages) {
+            currentPageNum = newPage;
+            queueRenderPage(currentPageNum);
+        }
+    }
+
+    function downloadPDF() {
+        if (!currentPdfBytes) {
+            alert('Сначала загрузите бланк!');
+            return;
+        }
+        const blob = new Blob([currentPdfBytes], { type: "application/pdf" });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = "Gotowy_Wniosek.pdf";
+        link.click();
+    }
+</script>
+
+</body>
+</html>
